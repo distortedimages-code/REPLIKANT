@@ -74,10 +74,11 @@ public:
     // whether a folder can be written in (tests); by default, trying is enough.
     using Extractor = std::function<bool (const juce::File& zip, const juce::File& destination)>;
     using Elevator = std::function<bool (const juce::String& shellScript)>;
+    using Mover = std::function<int (const juce::File& from, const juce::File& to)>;   // 0, or errno (tests: a refusal)
     static juce::Result installBundles (const juce::File& zip, const juce::Array<juce::File>& targets,
                                         const juce::String& expectedVersion, const Extractor& extract,
                                         juce::StringArray& installed, const Elevator& elevate = {},
-                                        const std::function<bool (const juce::File&)>& writable = {});
+                                        const std::function<bool (const juce::File&)>& writable = {}, const Mover& mover = {});
     static juce::String shellQuote (const juce::String& s);   // 'like this', for /bin/sh
     static juce::Array<juce::File> installedBundles();         // where it is installed on this Mac
 

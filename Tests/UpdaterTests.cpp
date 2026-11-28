@@ -1,6 +1,7 @@
 // Tests for the update checker's offline parts: version compare, GitHub answer parsing,
 // checksum file, and the in-place replacement of installed bundles (same design as OXIde).
 
+#include <cerrno>
 #include <JuceHeader.h>
 
 #include "../Source/plugin/Updater.h"
@@ -271,6 +272,70 @@ static void testElevated()
     dir.deleteRecursively();
 }
 
+// (0.4.26) A folder the plug-in can write in, but macOS refuses to let it move the old bundle aside (an app it
+// protects, a bundle of another account): the administrator step tries; refused there too, nothing is lost and the
+// message says why and what to do, without blaming the app for being open.
+static void testRefusedSwap()
+{
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("replikant-updater-refused");
+    const auto apps = dir.getChildFile ("Applications");
+    const auto app = apps.getChildFile (kApp);
+    const auto refuse = [app] (const juce::File& from, const juce::File& to) -> int
+    {
+        if (from == app)
+            return EPERM;
+        return from.moveFileTo (to) ? 0 : EACCES;
+    };
+    const auto reset = [&]
+    {
+        dir.deleteRecursively();
+        makeBundle (app, "0.4.25", "old");
+        return makeZip (dir, "0.4.26", { kComp, kVst, kApp });
+    };
+    const auto entries = [] (const juce::File& f) { return f.findChildFiles (juce::File::findFilesAndDirectories, false, "*", juce::File::FollowSymlinks::no).size(); };
+
+    // no way to ask: said plainly, left as it was, nothing left behind
+    {
+        const auto zip = reset();
+        juce::StringArray installed;
+        const auto r = Updater::installBundles (zip, { app }, "0.4.26", unzip, installed, {}, {}, refuse);
+        CHECK (r.failed() && r.getErrorMessage().contains ("protection des applis"));
+        CHECK (! r.getErrorMessage().contains ("en cours d'utilisation"));
+        CHECK (installed.isEmpty() && payloadOf (app) == "old" && entries (apps) == 1);
+    }
+
+   #if ! JUCE_WINDOWS
+    // the administrator step does the swap
+    {
+        const auto zip = reset();
+        int runs = 0;
+        juce::StringArray installed;
+        const auto r = Updater::installBundles (zip, { app }, "0.4.26", unzip, installed,
+                                                [&] (const juce::String& script)
+                                                {
+                                                    ++runs;
+                                                    juce::ChildProcess p;
+                                                    return p.start (juce::StringArray { "/bin/sh", "-c", script }) && p.waitForProcessToFinish (20000)
+                                                           && p.getExitCode() == 0;
+                                                }, {}, refuse);
+        CHECK (r.wasOk() && runs == 1 && installed.size() == 1);
+        CHECK (payloadOf (app) == "new 0.4.26");
+        CHECK (entries (apps) == 1);
+    }
+
+    // refused there too (the script runs, the bundle doesn't move): left as it was, the way out given
+    {
+        const auto zip = reset();
+        juce::StringArray installed;
+        const auto r = Updater::installBundles (zip, { app }, "0.4.26", unzip, installed,
+                                                [] (const juce::String&) { return true; }, {}, refuse);
+        CHECK (r.failed() && r.getErrorMessage().contains ("DMG"));
+        CHECK (installed.isEmpty() && payloadOf (app) == "old" && entries (apps) == 1);
+    }
+   #endif
+    dir.deleteRecursively();
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -279,6 +344,7 @@ int main()
     testNews();
     testInstall();
     testElevated();
+    testRefusedSwap();
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

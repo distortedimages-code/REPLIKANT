@@ -4,6 +4,12 @@
 
 **Page de téléchargement** : https://distortedimages-code.github.io/REPLIKANT/
 
+## La version 0.4.26 : la mise à jour qui réessaie
+
+- **`Updater::installBundles`** : dans un dossier où il peut écrire, l'ancien bundle est mis de côté par `rename` ; s'il échoue (`errno` : `EPERM`, une appli protégée par macOS ; `EACCES`, un bundle d'un autre compte…), le bundle déjà vérifié rejoint l'étape administrateur (`Pending::refused`) au lieu d'être abandonné ; refusé là aussi, il reste tel quel et le message donne la raison et le chemin du DMG. Le dossier provisoire à effacer est noté à part (`Pending::clear`), jamais déduit du bundle. Test : `UpdaterTests::testRefusedSwap` (un `Mover` qui refuse : sans administrateur, avec, refusé deux fois).
+- **`installedBundles`** : la copie en cours d'exécution est ignorée quand macOS la lance depuis `…/AppTranslocation/…` (lecture seule).
+- **La commande « À la main »** (`tools/dmg/terminal-command.txt`) : un bundle de `~/Library/Audio/Plug-Ins` est déplacé vers `/Library/Audio/Plug-Ins` quand il y manque ou y est plus ancien (date de `Contents/Info.plist`), sinon retiré.
+
 ## La version 0.4.25 : les noms et les liserés
 
 - **Les noms des boutons** : le deuxième argument de `D (param, label)` / `S (id, label)` dans `Machine.cpp`, la définition (`DrumCore.cpp`, `Sound.cpp`) intacte : les listes de modulation et l'état gardent leurs noms. Le liseré dit le groupe, le bouton dit le réglage (FILTER ENV : AMOUNT, ATTACK, DECAY).

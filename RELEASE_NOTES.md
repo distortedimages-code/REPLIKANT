@@ -1,3 +1,9 @@
+**REPLIK8 0.4.26** : la mise à jour intégrée réessaie quand macOS refuse de remplacer un élément, et l'installation à la main ne perd plus un plug-in mal rangé.
+
+- **Mise à jour intégrée** : quand macOS refuse de déplacer l'ancienne version (une appli qu'il protège, un élément installé par un autre compte), REPLIK8 demande le mot de passe administrateur et réessaie au lieu d'abandonner. Si macOS refuse encore, le message dit pourquoi (et plus « en cours d'utilisation », qui était faux : sur Mac, une appli ouverte peut être remplacée) et propose de glisser la nouvelle version depuis le DMG. Rien n'est perdu en route
+- **Appli lancée depuis un emplacement temporaire** (macOS la déplace tant qu'elle n'est pas débloquée) : la mise à jour ne tente plus de la remplacer à cet endroit, ce qui demandait un mot de passe pour rien
+- **Installation à la main** : un plug-in glissé dans la Bibliothèque de ton compte est rangé dans celle du Mac (s'il est plus récent que celui déjà là) au lieu d'être effacé par la commande du Terminal
+
 **REPLIK8 0.4.25** : des noms de boutons plus clairs, et plus de liserés sur la façade.
 
 - **RÉÉCHANTILLONNER** : TO devient **DESTINATION**, SENS devient **SENSITIVITY**

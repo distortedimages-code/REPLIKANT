@@ -1,5 +1,8 @@
 #include "Updater.h"
 #include "../ui/Text.h"
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
 
 #ifndef RK_UPDATE_REPO
  #define RK_UPDATE_REPO ""
@@ -471,7 +474,9 @@ juce::Array<juce::File> Updater::installedBundles()
     // the running copy, wherever it is
     const auto self = juce::File::getSpecialLocation (juce::File::currentApplicationFile);
     const auto selfName = self.getFileNameWithoutExtension();
-    if (self.hasFileExtension ("component;vst3;app") && (selfName == productName || selfName == legacyName))
+    // (not a copy macOS runs from a temporary read-only place, App Translocation: nothing to replace there)
+    if (self.hasFileExtension ("component;vst3;app") && (selfName == productName || selfName == legacyName)
+        && ! self.getFullPathName().contains ("/AppTranslocation/"))
         add (self);
     return r;
 }
@@ -484,14 +489,32 @@ juce::String Updater::shellQuote (const juce::String& s)
 juce::Result Updater::installBundles (const juce::File& zip, const juce::Array<juce::File>& targets,
                                       const juce::String& expectedVersion, const Extractor& extract,
                                       juce::StringArray& installed, const Elevator& elevate,
-                                      const std::function<bool (const juce::File&)>& writable)
+                                      const std::function<bool (const juce::File&)>& writable, const Mover& mover)
 {
+    // the old bundle moved aside: 0, or why not (errno)
+    auto moveAside = [&mover] (const juce::File& from, const juce::File& to) -> int
+    {
+        if (mover)
+            return mover (from, to);
+       #if JUCE_WINDOWS
+        return from.moveFileTo (to) ? 0 : EACCES;
+       #else
+        return std::rename (from.getFullPathName().toRawUTF8(), to.getFullPathName().toRawUTF8()) == 0 ? 0 : errno;
+       #endif
+    };
+    auto whyNot = [] (int e) -> juce::String
+    {
+        if (e == EPERM)  return "macOS refuse qu'il soit remplacé (protection des applis)."_fr;
+        if (e == EACCES) return "pas le droit de le déplacer."_fr;
+        if (e == EBUSY)  return "occupé par le système."_fr;
+        return "impossible de le déplacer ("_fr + juce::String (std::strerror (e)) + ").";
+    };
     const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
     juce::StringArray problems;
 
-    // bundles waiting for the administrator step: the checked new bundle, where it goes, and the
-    // temporary folder to clear afterwards
-    struct Pending { juce::File fresh, dest, staging, legacy; };
+    // bundles waiting for the administrator step: the checked new bundle, where it goes, the folder to clear
+    // afterwards, and why the plug-in itself could not swap it (0: it could not write there at all)
+    struct Pending { juce::File fresh, dest, legacy, clear; int refused = 0; };
     std::vector<Pending> pending;
 
     for (const auto& installedNow : targets)
@@ -549,17 +572,27 @@ juce::Result Updater::installBundles (const juce::File& zip, const juce::Array<j
 
         if (! direct)
         {
-            pending.push_back ({ fresh, dest, staging, renamed ? installedNow : juce::File() });
+            pending.push_back ({ fresh, dest, renamed ? installedNow : juce::File(), staging.getParentDirectory(), 0 });
             continue;
         }
 
         const bool hadDest = dest.exists();
         const auto old = parent.getChildFile ("." + name + ".old-" + stamp);
-        if (hadDest && ! dest.moveFileTo (old))
+        if (hadDest)
         {
-            problems.add (name + " : impossible de le remplacer (en cours d'utilisation ou protégé ?). Laissé tel quel."_fr);
-            cleanup();
-            continue;
+            if (const int e = moveAside (dest, old); e != 0)
+            {
+                // (0.4.26) the folder can be written in, but macOS won't let the plug-in move this bundle (installed
+                // by another account, or an app it protects): the administrator step tries; nothing is lost if it can't
+                if (elevate)
+                {
+                    pending.push_back ({ fresh, dest, renamed ? installedNow : juce::File(), staging, e });
+                    continue;
+                }
+                problems.add (name + " : " + whyNot (e) + " Laissé tel quel."_fr);
+                cleanup();
+                continue;
+            }
         }
         if (! fresh.moveFileTo (dest))
         {
@@ -603,10 +636,13 @@ juce::Result Updater::installBundles (const juce::File& zip, const juce::Array<j
                 installed.add (p.dest.getFullPathName());
             else if (! ran)
                 problems.add (p.dest.getFileName() + " : mot de passe administrateur non donné. Laissé tel quel."_fr);
+            else if (p.refused != 0)
+                problems.add (p.dest.getFileName() + " : " + whyNot (p.refused) + " Même en administrateur : laissé tel quel. "_fr
+                              + "Quitte-le et glisse la nouvelle version depuis le DMG du site."_fr);
             else
                 problems.add (p.dest.getFileName() + " : impossible à installer dans "_fr + p.dest.getParentDirectory().getFullPathName()
                               + ", même en administrateur. Laissé tel quel."_fr);
-            p.staging.getParentDirectory().deleteRecursively();
+            p.clear.deleteRecursively();
         }
     }
 
