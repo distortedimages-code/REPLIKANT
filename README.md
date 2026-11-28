@@ -221,7 +221,7 @@
 
 ## Installer
 
-Télécharge `REPLIK8-mac.dmg` (lien sur la page) : l'installeur (AU, VST3, appli), ou glisser chaque élément sur le raccourci de son dossier puis coller la commande Terminal qui débloque l'AU et le VST3 et fait valider l'AU (`auval -v aumf Rplk Dimg`).
+Télécharge `REPLIK8-mac.dmg` (lien sur la page) : l'installeur (AU, VST3, appli), ou glisser chaque élément sur le raccourci de son dossier puis coller la commande Terminal qui débloque l'AU et le VST3 et fait valider l'AU (`auval -v aumf Rplk Dimg`). Un plug-in glissé dans `~/Library/Audio/Plug-Ins` y est déplacé vers `/Library/Audio/Plug-Ins` (s'il est plus récent que la copie déjà là, sinon retiré) : il ne cache plus l'autre et n'est plus perdu.
 
 ## Publier une version
 
